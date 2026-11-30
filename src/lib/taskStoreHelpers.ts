@@ -106,8 +106,14 @@ export function reverseCompletionRewards(state: StoreSlice, task: Task): StoreSl
   return next;
 }
 
+/**
+ * The local calendar date as YYYY-MM-DD. Snapshots, streaks and goals are all about the user's own
+ * days, so this must not go through UTC: toISOString() would put 00:30 in India on the previous day.
+ */
 export function toDateString(d: Date): string {
-  return d.toISOString().split('T')[0];
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
 }
 
 export function parseResetDate(dateStr: string): Date {
@@ -190,8 +196,8 @@ export function getSnapshotsInRange(
   startIso: string,
   endIso?: string
 ): DailySnapshot[] {
-  const start = startIso.split('T')[0];
-  const end = endIso ? endIso.split('T')[0] : toDateString(new Date());
+  const start = toDateString(new Date(startIso));
+  const end = toDateString(endIso ? new Date(endIso) : new Date());
   return snapshots.filter((s) => s.date >= start && s.date <= end);
 }
 

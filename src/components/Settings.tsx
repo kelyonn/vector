@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Download, Upload, RotateCcw, AlertTriangle, Check, Bell, BellOff, Cloud, CloudOff, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { toDateString } from '@/lib/taskStoreHelpers';
 
 import { 
   getDefaultNotificationSettings, 
@@ -50,7 +51,7 @@ export function Settings() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `vector-backup-${new Date().toISOString().split('T')[0]}.json`;
+    link.download = `vector-backup-${toDateString(new Date())}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Calendar, Repeat, Bell, X } from 'lucide-react';
 import { motion } from 'framer-motion';
 import type { RecurrencePattern } from '@/types';
+import { toDateString } from '@/lib/taskStoreHelpers';
 
 interface TaskSchedulerProps {
   onSchedule: (scheduledFor: string, dueDate: string, recurrence: RecurrencePattern, reminderMinutes: number, priority: 'low' | 'medium' | 'high') => void;
@@ -41,7 +42,7 @@ export function TaskScheduler({ onSchedule, onCancel }: TaskSchedulerProps) {
   const getTomorrow = () => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
-    return tomorrow.toISOString().split('T')[0];
+    return toDateString(tomorrow);
   };
 
   const getNextHour = () => {
@@ -90,7 +91,7 @@ export function TaskScheduler({ onSchedule, onCancel }: TaskSchedulerProps) {
               type="date"
               value={scheduledDate}
               onChange={(e) => setScheduledDate(e.target.value)}
-              min={new Date().toISOString().split('T')[0]}
+              min={toDateString(new Date())}
               className="flex-1 bg-secondary border border-border rounded-lg p-3 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
             />
             <input
@@ -119,7 +120,7 @@ export function TaskScheduler({ onSchedule, onCancel }: TaskSchedulerProps) {
             type="date"
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
-            min={scheduledDate || new Date().toISOString().split('T')[0]}
+            min={scheduledDate || toDateString(new Date())}
             className="w-full bg-secondary border border-border rounded-lg p-3 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </div>

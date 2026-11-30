@@ -1,14 +1,11 @@
 import type { Achievement, AchievementType, AttributeType, DailySnapshot, Statistics } from '@/types';
+import { toDateString } from './taskStoreHelpers';
 
 function isStrongDay(snapshot: DailySnapshot): boolean {
   if (snapshot.synthetic) return false;
   const completionRate =
     snapshot.tasksTotal > 0 ? snapshot.tasksCompleted / snapshot.tasksTotal : 0;
   return completionRate >= 0.8;
-}
-
-function toDateString(d: Date): string {
-  return d.toISOString().split('T')[0];
 }
 
 function dayBefore(dateStr: string): string {
@@ -42,8 +39,10 @@ function computeStreaks(sortedSnapshots: DailySnapshot[]): {
     }
   }
 
+  // Today's snapshot is only written at the next midnight, so a streak that ends yesterday is still current.
   let currentStreak = 0;
   let cursor = toDateString(new Date());
+  if (!byDate.has(cursor)) cursor = dayBefore(cursor);
   while (byDate.has(cursor)) {
     const snap = byDate.get(cursor)!;
     if (!isStrongDay(snap)) break;

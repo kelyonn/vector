@@ -14,6 +14,7 @@
     <a href="#the-system">THE SYSTEM</a> &nbsp;·&nbsp;
     <a href="#midnight">MIDNIGHT</a> &nbsp;·&nbsp;
     <a href="#your-data">YOUR DATA</a> &nbsp;·&nbsp;
+    <a href="#how-its-checked">HOW IT'S CHECKED</a> &nbsp;·&nbsp;
     <a href="#run-it">RUN IT</a>
   </sub>
 </p>
@@ -78,11 +79,18 @@ There is no account and no server. State lives on the device in IndexedDB (older
 - **Export and import** the whole thing as one JSON file from Settings.
 - **Sync** optionally through a private GitHub Gist, with a token scoped to `gist` only. On conflict, the newer local export wins.
 
+## How it's checked
+
+`npm test` runs 47 unit tests over the logic behind the bugs fixed in v2 (see [the checklist](docs/BUGS_CHECKLIST.md)): streaks, the midnight rollover, multi-day absences, XP and its reversal, recurring tasks, filters and import migrations. The suite runs three times, in UTC, India and US Pacific time, because day boundaries break differently in each. CI runs it with lint and the build on every push.
+
+Writing them found three bugs, now fixed. The current streak always read 0, because it started counting from today, which has no snapshot until midnight. East of UTC each snapshot was labelled two days early. And a task done just after midnight in India, or just before it in California, was counted on the wrong day. East of UTC, snapshots saved before the fix keep their old labels, so an existing history may show one missing day at the changeover.
+
 ## Run it
 
 ```bash
 npm install
 npm run dev                  # http://localhost:5173
+npm test                     # unit tests, in three time zones
 ```
 
 On Android (Android Studio, SDK 33+, JDK 17+):

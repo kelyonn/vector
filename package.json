@@ -9,7 +9,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "sync:android": "npm run build && npx cap sync android",
-    "open:android": "npx cap open android"
+    "open:android": "npx cap open android",
+    "test": "TZ=UTC vitest run && TZ=Asia/Kolkata vitest run && TZ=America/Los_Angeles vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
@@ -46,6 +48,7 @@
     "tailwindcss": "^3.4.17",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
-    "vite": "^7.2.4"
+    "vite": "^7.2.4",
+    "vitest": "^3.2.7"
   }
 }

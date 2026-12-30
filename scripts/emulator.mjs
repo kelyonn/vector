@@ -58,11 +58,12 @@ adb('shell', 'wm', 'density', '210');
 log('     granting');
 adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS');
 adb('logcat', '-c');
-/** Every piece of text on screen, including what widgets draw. */
-const screenText = () => {
-  adb('shell', 'uiautomator', 'dump', '/data/local/tmp/ui.xml');
-  return [...adb('shell', 'cat', '/data/local/tmp/ui.xml').matchAll(/ text="([^"]+)"/g)].map((m) => m[1]);
-};
+/** The text of the first thing on screen matching, including what widgets draw, or null. */
+const find = (text) =>
+  within(20, 'reading the screen', device.info({ text })).then(
+    (node) => node.text,
+    () => null,
+  );
 const launch = () => adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
 const home = () => adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
 log('     launching');
@@ -142,21 +143,21 @@ for (const [button, name] of [['Add the list widget', 'list'], ['Add the small o
 await step('widgets on the home screen', async () => {
   home();
   await shot('home-widgets');
-  const seen = screenText();
-  log(`     home screen shows: ${seen.join(', ')}`);
-  for (const text of [/^(Sleep|Water|Move|Read|Tidy up)$/, /^(\d+ left|All done)$/]) {
-    if (!seen.some((t) => text.test(t))) throw new Error(`no widget text matching ${text}`);
-  }
+  const row = await find(/^(Sleep|Water|Move|Read|Tidy up)$/);
+  const count = await find(/^(\d+ left|All done)$/);
+  log(`     home screen shows a row "${row}" and a count "${count}"`);
+  if (!row || !count) throw new Error('a widget is missing from the home screen');
 });
 await step('tap a widget row', async () => {
   home();
   await sleep(1500);
-  const left = () => screenText().find((t) => / left$|^All done$/.test(t));
-  const before = left();
+  const left = () => find(/^(\d+ left|All done)$/);
+  const before = await left();
   await device.tap({ text: 'Move' });
   await shot('home-after-tap');
-  log(`     count widget: ${before} before the tap, ${left()} after`);
-  if (left() === before) throw new Error('the widgets did not change');
+  const after = await left();
+  log(`     count widget: ${before} before the tap, ${after} after`);
+  if (after === before) throw new Error('the widgets did not change');
   launch();
   await sleep(3000);
   await nav('Today');

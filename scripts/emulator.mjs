@@ -40,6 +40,12 @@ const step = async (name, fn) => {
   }
 };
 
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+  process.on(event, (e) => {
+    log(`FAIL ${String(e.stderr || '')} ${e.message}`.slice(0, 900));
+    process.exit(1);
+  });
+}
 log('     installing');
 adb('install', '-r', 'android/app/build/outputs/apk/debug/app-debug.apk');
 adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS');

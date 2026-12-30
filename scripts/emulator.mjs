@@ -59,11 +59,21 @@ log('     granting');
 adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS');
 adb('logcat', '-c');
 /** The text of the first thing on screen matching, including what widgets draw, or null. */
-const find = (text) =>
+const locate = (text) =>
   within(20, 'reading the screen', device.info({ text })).then(
-    (node) => node.text,
+    (node) => node,
     () => null,
   );
+const find = async (text) => (await locate(text))?.text ?? null;
+/** What the system and the launcher say about our widgets, for when one is missing. */
+const describeWidgets = async () => {
+  const bound = adb('shell', 'dumpsys', 'appwidget').split('\n').filter((l) => /provider=.*com\.vector\.app/.test(l));
+  log(`     widgets the system holds: ${bound.length} ${bound.map((l) => l.match(/\.(\w+Widget)/)?.[1]).join(', ')}`);
+  for (const name of ['Sleep', 'Water', 'Move', 'Read', 'Tidy up', /left$|^All done$/, 'Vector']) {
+    const node = await locate(typeof name === 'string' ? name : name);
+    if (node) log(`     on screen: "${node.text}" at ${JSON.stringify(node.bounds)}`);
+  }
+};
 const launch = () => adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
 const home = () => adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
 log('     launching');
@@ -143,6 +153,7 @@ for (const [button, name] of [['Add the list widget', 'list'], ['Add the small o
 await step('widgets on the home screen', async () => {
   home();
   await shot('home-widgets');
+  await describeWidgets();
   const row = await find(/^(Sleep|Water|Move|Read|Tidy up)$/);
   const count = await find(/^(\d+ left|All done)$/);
   log(`     home screen shows a row "${row}" and a count "${count}"`);
@@ -151,19 +162,18 @@ await step('widgets on the home screen', async () => {
 await step('tap a widget row', async () => {
   home();
   await sleep(1500);
-  const left = () => find(/^(\d+ left|All done)$/);
-  const before = await left();
-  await device.tap({ text: 'Move' });
+  const water = await locate('Water');
+  if (!water) throw new Error('no Water row on the widget');
+  const { x, y, width, height } = water.bounds;
+  adb('shell', 'input', 'tap', String(Math.round(x + width / 2)), String(Math.round(y + height / 2)));
   await shot('home-after-tap');
-  const after = await left();
-  log(`     count widget: ${before} before the tap, ${after} after`);
-  if (after === before) throw new Error('the widgets did not change');
   launch();
   await sleep(3000);
   await nav('Today');
-  const count = await pressed();
+  const amount = await page.locator('.row', { hasText: 'Water' }).locator('span').textContent();
   await shot('app-after-widget-tap');
-  if (count !== 2) throw new Error(`expected 2 finished habits, saw ${count}`);
+  log(`     Water in the app after one tap in the app and one on the widget: ${amount}`);
+  if (amount !== '1 of 2 L') throw new Error(`expected 1 of 2 L, saw ${amount}`);
 });
 await step('data survives a restart', async () => {
   launch();

@@ -58,6 +58,11 @@ adb('shell', 'wm', 'density', '210');
 log('     granting');
 adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS');
 adb('logcat', '-c');
+/** Every piece of text on screen, including what widgets draw. */
+const screenText = () => {
+  adb('shell', 'uiautomator', 'dump', '/data/local/tmp/ui.xml');
+  return [...adb('shell', 'cat', '/data/local/tmp/ui.xml').matchAll(/ text="([^"]+)"/g)].map((m) => m[1]);
+};
 const launch = () => adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
 const home = () => adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
 log('     launching');
@@ -77,7 +82,8 @@ const page = await webView().catch((e) => {
 log('     connected');
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+// Closing the share sheet is reported by Capacitor as an error, and is expected here.
+page.on('console', (m) => m.type() === 'error' && !m.text().includes('Share canceled') && errors.push(m.text()));
 const nav = (name) => page.locator('nav button', { hasText: name }).click();
 const pressed = () => page.locator('.row[aria-pressed=true]').count();
 
@@ -136,12 +142,21 @@ for (const [button, name] of [['Add the list widget', 'list'], ['Add the small o
 await step('widgets on the home screen', async () => {
   home();
   await shot('home-widgets');
+  const seen = screenText();
+  log(`     home screen shows: ${seen.join(', ')}`);
+  for (const text of [/^(Sleep|Water|Move|Read|Tidy up)$/, /^(\d+ left|All done)$/]) {
+    if (!seen.some((t) => text.test(t))) throw new Error(`no widget text matching ${text}`);
+  }
 });
 await step('tap a widget row', async () => {
   home();
   await sleep(1500);
+  const left = () => screenText().find((t) => / left$|^All done$/.test(t));
+  const before = left();
   await device.tap({ text: 'Move' });
   await shot('home-after-tap');
+  log(`     count widget: ${before} before the tap, ${left()} after`);
+  if (left() === before) throw new Error('the widgets did not change');
   launch();
   await sleep(3000);
   await nav('Today');
@@ -150,6 +165,9 @@ await step('tap a widget row', async () => {
   if (count !== 2) throw new Error(`expected 2 finished habits, saw ${count}`);
 });
 await step('data survives a restart', async () => {
+  launch();
+  await sleep(2000);
+  await nav('Today');
   const before = await pressed();
   adb('shell', 'am', 'force-stop', PKG);
   launch();

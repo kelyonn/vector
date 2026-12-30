@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { makeBackup, readBackup } from '@/lib/backup';
-import { clearReminders, statusBar } from '@/lib/device';
+import { clearReminders, setReminder, statusBar } from '@/lib/device';
 import { syncWidgets } from '@/lib/publish';
 import { onStorageError } from '@/lib/storage';
 import * as sync from '@/lib/sync';
@@ -45,6 +45,8 @@ export default function App() {
       } catch (e) {
         console.error('Sync:', e); // Offline is normal.
       }
+      // Each reminder fires once, so book the next two weeks again on every open.
+      await setReminder(useStore.getState().reminder, false).catch((e) => console.error('Reminder:', e));
     })();
   }, []);
 

@@ -53,6 +53,13 @@ export interface Data {
 export const DEFAULT_LOOK: Look = { room: ROOMS[0], metal: 'Chrome', widget: 'colour', card: 'poster', nums: true };
 export const DEFAULT_REMINDER: Reminder = { on: false, time: '20:00' };
 
+/** The next `count` local times for a daily HH:MM reminder, starting today if it is still ahead. */
+export function reminderTimes(time: string, now: Date, count: number): Date[] {
+  const [hour, minute] = time.split(':').map(Number);
+  const first = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute) > now ? 0 : 1;
+  return Array.from({ length: count }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + first + i, hour, minute));
+}
+
 /** Generic starters only. Your own list comes from a setup file, which stays on your phone. */
 export const STARTERS: Habit[] = [
   { id: 'sleep', name: 'Sleep', step: 1 },

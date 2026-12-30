@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromVersion2, makeBackup, readBackup } from './backup';
 import { dateKey, dayOfYear, shift } from './days';
-import { MAX_HABITS, amount, applyTaps, bestRun, currentRun, freshData, tapped, yearOf, type Days, type Habit } from './model';
+import { MAX_HABITS, amount, reminderTimes, applyTaps, bestRun, currentRun, freshData, tapped, yearOf, type Days, type Habit } from './model';
 
 const habits: Habit[] = [
   { id: 'a', name: 'A', step: 1 },
@@ -127,5 +127,16 @@ describe('moving from version 2', () => {
   });
   it('reads a version 2 export', () => {
     expect(readBackup(JSON.stringify({ version: '2.0.0', data: state })).habits).toHaveLength(2);
+  });
+});
+
+describe('reminderTimes', () => {
+  it('starts today when the time is still ahead, else tomorrow, at local wall time', () => {
+    const ahead = reminderTimes('20:00', new Date(2026, 11, 30, 17, 0), 3);
+    expect(ahead.map((d) => [d.getDate(), d.getHours(), d.getMinutes()])).toEqual([[30, 20, 0], [31, 20, 0], [1, 20, 0]]);
+    expect(reminderTimes('17:00', new Date(2026, 11, 30, 17, 0), 1)[0].getDate()).toBe(31);
+  });
+  it('keeps the hour across daylight saving', () => {
+    expect(reminderTimes('08:30', new Date(2026, 2, 7, 12), 3).map((d) => d.getHours())).toEqual([8, 8, 8]);
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { makeBackup, readBackup } from '@/lib/backup';
 import { dateKey } from '@/lib/days';
-import { native, send, setReminder } from '@/lib/device';
+import { allowExactAlarms, native, send, setReminder } from '@/lib/device';
 import { MAX_HABITS, METALS, ROOMS, progress, type Habit } from '@/lib/model';
 import * as sync from '@/lib/sync';
 import { Body, animate, fit } from '@/mercury/metal';
@@ -70,6 +70,7 @@ export function Yours() {
 
   const changeReminder = async (patch: { on?: boolean; time?: string }) => {
     const next = { ...reminder, ...patch };
+    if (patch.on) await allowExactAlarms();
     const allowed = await setReminder(next);
     useStore.getState().setReminder(allowed ? next : { ...next, on: false });
     setNote(allowed ? '' : 'Allow notifications for Vector in your phone settings first.');

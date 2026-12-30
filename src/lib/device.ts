@@ -4,7 +4,7 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 
-import type { Reminder } from './model';
+import { reminderTimes, type Reminder } from './model';
 
 export const native = Capacitor.isNativePlatform();
 
@@ -49,21 +49,32 @@ export async function send(name: string, content: Blob | string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const REMINDER_ID = 1;
+// One-off alarms, not the plugin's daily repeat: its repeat is re-booked as an alarm that cannot wake the phone.
+const REMINDER_DAYS = 14;
+const reminderIds = Array.from({ length: REMINDER_DAYS }, (_, i) => ({ id: i + 1 }));
 
-/** One daily nudge. Returns false if notifications are not allowed. */
-export async function setReminder(reminder: Reminder): Promise<boolean> {
+/** Daily nudges for the next two weeks; opening the app tops them up. Returns false if notifications are not allowed. */
+export async function setReminder(reminder: Reminder, ask = true): Promise<boolean> {
   if (!native) return true;
-  await LocalNotifications.cancel({ notifications: [{ id: REMINDER_ID }] });
+  await LocalNotifications.cancel({ notifications: reminderIds });
   if (!reminder.on) return true;
-  if ((await LocalNotifications.requestPermissions()).display !== 'granted') return false;
-  const [hour, minute] = reminder.time.split(':').map(Number);
+  const allowed = ask ? await LocalNotifications.requestPermissions() : await LocalNotifications.checkPermissions();
+  if (allowed.display !== 'granted') return false;
   await LocalNotifications.schedule({
-    notifications: [
-      { id: REMINDER_ID, title: 'Vector', body: "Cast today's metal.", schedule: { on: { hour, minute }, repeats: true, allowWhileIdle: true } },
-    ],
+    notifications: reminderTimes(reminder.time, new Date(), REMINDER_DAYS).map((at, i) => ({
+      id: i + 1,
+      title: 'Vector',
+      body: "Cast today's metal.",
+      schedule: { at, allowWhileIdle: true },
+    })),
   });
   return true;
+}
+
+/** Without exact alarms Android may deliver the reminder up to an hour late. Opens the setting if it is off. */
+export async function allowExactAlarms() {
+  if (!native || Capacitor.getPlatform() !== 'android') return;
+  if ((await LocalNotifications.checkExactNotificationSetting()).exact_alarm !== 'granted') await LocalNotifications.changeExactNotificationSetting();
 }
 
 /** Vector 2 left task and check-in reminders behind. */

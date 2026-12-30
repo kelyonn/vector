@@ -3,11 +3,15 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { fromVersion2 } from '@/lib/backup';
 import { dateKey } from '@/lib/days';
-import { MAX_HABITS, freshData, tapped, withDay, type Data, type Habit, type Look, type Reminder } from '@/lib/model';
+import { MAX_HABITS, applyTaps, freshData, tapped, withDay, type Data, type Habit, type Look, type Reminder } from '@/lib/model';
 import { idbStorage, readVersion2 } from '@/lib/storage';
+import type { Tap } from '@/lib/widgets';
 
 interface Store extends Data {
   started: boolean;
+  /** The number of the last widget tap counted. */
+  lastTap: number;
+  applyTaps: (taps: Tap[]) => void;
   tap: (id: string, key?: string) => void;
   /** Put a habit back to what it was, for undo. */
   setProgress: (id: string, p: number, key?: string) => void;
@@ -37,6 +41,12 @@ export const useStore = create<Store>()(
       return {
         ...freshData(),
         started: false,
+        lastTap: 0,
+        applyTaps: (taps) =>
+          set((s) => {
+            const next = applyTaps(s.habits, s.days, s.lastTap, taps);
+            return next.lastTap === s.lastTap ? s : { ...next, changedAt: now() };
+          }),
         tap: (id, key = dateKey()) => set((s) => ({ days: tapped(s.habits, s.days, key, id), changedAt: now() })),
         setProgress: (id, p, key = dateKey()) =>
           set((s) => ({ days: withDay(s.days, key, s.habits, { ...s.days[key]?.p, [id]: p }), changedAt: now() })),

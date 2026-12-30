@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromVersion2, makeBackup, readBackup } from './backup';
 import { dateKey, dayOfYear, shift } from './days';
-import { MAX_HABITS, amount, bestRun, currentRun, freshData, tapped, yearOf, type Days, type Habit } from './model';
+import { MAX_HABITS, amount, applyTaps, bestRun, currentRun, freshData, tapped, yearOf, type Days, type Habit } from './model';
 
 const habits: Habit[] = [
   { id: 'a', name: 'A', step: 1 },
@@ -45,6 +45,20 @@ describe('tapping', () => {
     expect(amount(habits[1], 0.5)).toBe('1 of 2 L');
     expect(amount(habits[1], 1)).toBe('2 L');
     expect(amount(habits[0], 1)).toBe('');
+  });
+});
+
+describe('widget taps', () => {
+  const taps = [
+    { n: 5, date: '2026-01-01', id: 'w' },
+    { n: 6, date: '2026-01-02', id: 'a' },
+  ];
+  it('counts each tap once, on the day it was made, however often it is handed over', () => {
+    const first = applyTaps(habits, {}, 0, taps);
+    expect(first.lastTap).toBe(6);
+    expect(first.days['2026-01-01'].p.w).toBe(0.25);
+    expect(first.days['2026-01-02'].p.a).toBe(1);
+    expect(applyTaps(habits, first.days, first.lastTap, taps).days).toBe(first.days);
   });
 });
 

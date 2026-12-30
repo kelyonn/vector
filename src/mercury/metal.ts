@@ -245,6 +245,7 @@ export function animate(draw: (t: number, dt: number) => void): () => void {
   let last = performance.now();
   let t = 0;
   let rested = 0;
+  let behind = 0;
   const speed = calm() ? 0.12 : 1;
   const tick = (at: number) => {
     const gap = at - last - rested;
@@ -252,7 +253,9 @@ export function animate(draw: (t: number, dt: number) => void): () => void {
     last = at;
     t += dt * speed;
     slow = slow * 0.95 + (dt > 0.026 ? 0.05 : 0);
-    if (gap > STRUGGLING) {
+    // One long gap is what coming back from the background looks like; it takes two to mean trouble.
+    behind = gap > STRUGGLING ? behind + 1 : 0;
+    if (behind > 1) {
       quality = Math.max(0.3, quality * 0.6);
       slow = 0;
     } else if (slow > 0.6 && quality > 0.75) {
@@ -260,7 +263,7 @@ export function animate(draw: (t: number, dt: number) => void): () => void {
       slow = 0;
     }
     draw(t, dt);
-    rested = gap > STRUGGLING ? Math.min(1000, gap) : 0;
+    rested = behind > 1 ? Math.min(1000, gap) : 0;
     if (rested) rest = setTimeout(() => (frame = requestAnimationFrame(tick)), rested);
     else frame = requestAnimationFrame(tick);
   };

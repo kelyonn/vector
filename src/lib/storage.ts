@@ -6,11 +6,16 @@ export const onStorageError = (cb: (message: string) => void) => {
   onError = cb;
 };
 
+let lastWrite: Promise<void> = Promise.resolve();
+/** Resolves once the latest save is on disk, and rejects if it failed. */
+export const saved = () => lastWrite;
+
 export const idbStorage: StateStorage = {
   getItem: async (name) => (await get<string>(name)) ?? null,
   setItem: async (name, value) => {
+    lastWrite = set(name, value);
     try {
-      await set(name, value);
+      await lastWrite;
     } catch (e) {
       console.error('Saving failed:', e);
       onError('Could not save. Free some space, then export a backup from Yours.');

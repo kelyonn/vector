@@ -136,6 +136,8 @@ await step('post and share sheet', async () => {
   await shot('post');
   await page.getByRole('button', { name: 'Share' }).click();
   await shot('share-sheet');
+  const front = adb('shell', 'dumpsys', 'activity', 'activities').split('\n').find((l) => l.includes('ResumedActivity'));
+  if (!/Chooser|Resolver|intentresolver/i.test(front ?? '')) throw new Error(`no share sheet, in front: ${front?.trim()}`);
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
 });
 await step('reminder', async () => {
@@ -193,20 +195,25 @@ await step('tap a widget row', async () => {
   log(`     visibility changes the web view heard: ${await page.evaluate(() => window.seen.join(', ') || 'none')}`);
   log(`     Water in the app after one tap in the app and one on the widget: ${amount}`);
   if (amount !== '1 of 2 L') throw new Error(`expected 1 of 2 L, saw ${amount}`);
+  await sleep(2000);
+  const left_over = adb('shell', 'run-as', PKG, 'cat', 'shared_prefs/vector-widgets.xml').match(/<string name="taps">(.*?)<\/string>/)?.[1];
+  if (left_over && left_over !== '[]') throw new Error(`taps still queued: ${left_over}`);
 });
 await step('data survives a restart', async () => {
   launch();
   await sleep(2000);
   await nav('Today');
-  const before = await pressed();
+  // Every row's text and ticked state, so a half-finished habit that lost progress shows too.
+  const rows = (view) => view.locator('.row').evaluateAll((all) => all.map((r) => `${r.textContent} ${r.ariaPressed}`).join('; '));
+  const before = await rows(page);
   adb('shell', 'am', 'force-stop', PKG);
   launch();
   await sleep(6000);
   const again = await webView();
   await again.locator('.row').first().waitFor();
-  const after = await again.locator('.row[aria-pressed=true]').count();
+  const after = await rows(again);
   await shot('after-restart');
-  if (after !== before) throw new Error(`${before} before, ${after} after`);
+  if (after !== before) throw new Error(`before: ${before} / after: ${after}`);
 });
 
 const crashes = adb('logcat', '-d', '-b', 'crash');

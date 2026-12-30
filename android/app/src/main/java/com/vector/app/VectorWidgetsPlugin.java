@@ -35,14 +35,26 @@ public class VectorWidgetsPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Reading leaves the taps queued: they go only once the app says it has saved them. */
     @PluginMethod
-    public void takeTaps(PluginCall call) {
+    public void pendingTaps(PluginCall call) {
         try {
             JSObject result = new JSObject();
-            result.put("taps", new JSArray(WidgetStore.takeTaps(getContext()).toString()));
+            result.put("taps", new JSArray(WidgetStore.pendingTaps(getContext()).toString()));
             call.resolve(result);
         } catch (JSONException e) {
             call.reject("Could not read widget taps", e);
+        }
+    }
+
+    @PluginMethod
+    public void clearTaps(PluginCall call) {
+        long upTo = call.getData().optLong("upTo", 0);
+        try {
+            WidgetStore.clearTaps(getContext(), upTo);
+            call.resolve();
+        } catch (JSONException e) {
+            call.reject("Could not clear widget taps", e);
         }
     }
 

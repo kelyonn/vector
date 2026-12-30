@@ -73,6 +73,8 @@ export default function App() {
     const resume = () => void syncWidgets();
     document.addEventListener('visibilitychange', resume);
     const listening = hasWidgets ? WidgetPlugin.addListener('resume', resume) : null;
+    // A resume that came before the listener was in place would otherwise be lost.
+    void listening?.then(resume);
     resume();
     return () => {
       stop();

@@ -2,6 +2,7 @@ import { Body } from '@/mercury/metal';
 import { useStore } from '@/store';
 import { dateKey } from './days';
 import { progress } from './model';
+import { saved } from './storage';
 import { Widgets, hasWidgets, type WidgetState } from './widgets';
 
 const FRAMES = 9;
@@ -32,7 +33,12 @@ export function syncWidgets(): Promise<void> {
   if (!hasWidgets) return queue;
   queue = queue
     .then(async () => {
-      for (const tap of (await Widgets.takeTaps()).taps) useStore.getState().tap(tap.id, tap.date);
+      const { taps } = await Widgets.pendingTaps();
+      if (taps.length) {
+        useStore.getState().applyTaps(taps);
+        await saved(); // If this fails the taps stay queued for next time.
+        await Widgets.clearTaps({ upTo: taps[taps.length - 1].n });
+      }
       const { habits, days, look } = useStore.getState();
       const date = dateKey();
       const state: WidgetState = {

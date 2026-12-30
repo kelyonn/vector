@@ -16,6 +16,13 @@ import org.json.JSONException;
 @CapacitorPlugin(name = "VectorWidgets")
 public class VectorWidgetsPlugin extends Plugin {
 
+    /** The web view does not reliably hear that it is back, so say so: there may be taps waiting. */
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        notifyListeners("resume", new JSObject());
+    }
+
     @PluginMethod
     public void update(PluginCall call) {
         String state = call.getString("state");

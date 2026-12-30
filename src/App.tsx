@@ -5,6 +5,7 @@ import { clearReminders, statusBar } from '@/lib/device';
 import { syncWidgets } from '@/lib/publish';
 import { onStorageError } from '@/lib/storage';
 import * as sync from '@/lib/sync';
+import { Widgets as WidgetPlugin, hasWidgets } from '@/lib/widgets';
 import { inks, mix } from '@/mercury/colour';
 import { dataOf, start, useStore } from '@/store';
 import { useToday } from '@/useToday';
@@ -71,11 +72,13 @@ export default function App() {
     });
     const resume = () => void syncWidgets();
     document.addEventListener('visibilitychange', resume);
+    const listening = hasWidgets ? WidgetPlugin.addListener('resume', resume) : null;
     resume();
     return () => {
       stop();
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', resume);
+      void listening?.then((l) => l.remove());
     };
   }, [ready, today]);
 

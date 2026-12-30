@@ -68,7 +68,7 @@ const locate = (text) =>
 const onHome = async (text) => {
   home();
   await sleep(1500);
-  for (let page = 1; page <= 3; page++) {
+  for (let page = 1; page <= 5; page++) {
     const node = await locate(text);
     if (node) return { ...node, page };
     adb('shell', 'input', 'swipe', '460', '600', '80', '600', '250');
@@ -170,6 +170,10 @@ await step('widgets on the home screen', async () => {
   }
 });
 await step('tap a widget row', async () => {
+  await page.evaluate(() => {
+    window.seen = [];
+    document.addEventListener('visibilitychange', () => window.seen.push(document.visibilityState));
+  });
   const water = await onHome(/^Water$/);
   if (!water) throw new Error('no Water row on the widget');
   const { x, y, width, height } = water.bounds;
@@ -186,6 +190,7 @@ await step('tap a widget row', async () => {
   await nav('Today');
   const amount = await page.locator('.row', { hasText: 'Water' }).locator('span').textContent();
   await shot('app-after-widget-tap');
+  log(`     visibility changes the web view heard: ${await page.evaluate(() => window.seen.join(', ') || 'none')}`);
   log(`     Water in the app after one tap in the app and one on the widget: ${amount}`);
   if (amount !== '1 of 2 L') throw new Error(`expected 1 of 2 L, saw ${amount}`);
 });

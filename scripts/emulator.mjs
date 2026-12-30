@@ -7,22 +7,32 @@ const PKG = 'com.vector.app';
 mkdirSync('shots', { recursive: true });
 const report = [];
 const log = (line) => {
-  console.log(line);
+  // Also as an annotation, so progress is readable even if the run is cut off.
+  console.log(`::notice title=progress::${line.replaceAll('\n', ' ')}`);
   report.push(line);
 };
-const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6 });
+const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6, timeout: 120_000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const [device] = await _android.devices();
-device.setDefaultTimeout(30_000);
+/** Nothing may hang: every wait on the device has a limit. */
+const within = (seconds, what, promise) =>
+  Promise.race([promise, sleep(seconds * 1000).then(() => Promise.reject(new Error(`${what} timed out`)))]);
+setTimeout(() => {
+  log('FAIL gave up after 10 minutes');
+  writeFileSync('shots/report.txt', report.join('\n'));
+  process.exit(1);
+}, 600_000).unref();
 let shots = 0;
 const shot = async (name) => {
   await sleep(2500);
-  writeFileSync(`shots/${String(++shots).padStart(2, '0')}-${name}.png`, await device.screenshot());
+  writeFileSync(
+    `shots/${String(++shots).padStart(2, '0')}-${name}.png`,
+    execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6, timeout: 30_000 }),
+  );
 };
 const step = async (name, fn) => {
   try {
-    await fn();
+    await within(90, name, fn());
     log(`ok   ${name}`);
   } catch (e) {
     log(`FAIL ${name}: ${e.message.split('\n')[0]}`);
@@ -30,6 +40,7 @@ const step = async (name, fn) => {
   }
 };
 
+log('     installing');
 adb('install', '-r', 'android/app/build/outputs/apk/debug/app-debug.apk');
 adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS');
 adb('logcat', '-c');
@@ -37,7 +48,17 @@ const launch = () => adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
 const home = () => adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
 launch();
 await sleep(8000);
-const page = await (await device.webView({ pkg: PKG })).page();
+await shot('launch');
+log('     connecting to the app');
+const [device] = await within(60, 'finding the device', _android.devices());
+device.setDefaultTimeout(30_000);
+const webView = async () => within(60, 'the app web view', (await device.webView({ pkg: PKG })).page());
+const page = await webView().catch((e) => {
+  log(`FAIL ${e.message.split('\n')[0]}`);
+  writeFileSync('shots/report.txt', report.join('\n'));
+  process.exit(1);
+});
+log('     connected');
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -117,7 +138,7 @@ await step('data survives a restart', async () => {
   adb('shell', 'am', 'force-stop', PKG);
   launch();
   await sleep(6000);
-  const again = await (await device.webView({ pkg: PKG })).page();
+  const again = await webView();
   await again.locator('.row').first().waitFor();
   const after = await again.locator('.row[aria-pressed=true]').count();
   await shot('after-restart');
@@ -128,5 +149,5 @@ const crashes = adb('logcat', '-d', '-b', 'crash');
 log(crashes.includes(PKG) ? `FAIL crash log:\n${crashes.slice(0, 3000)}` : 'ok   no crashes');
 log(errors.length ? `FAIL page errors: ${errors.slice(0, 5).join(' | ')}` : 'ok   no page errors');
 writeFileSync('shots/report.txt', report.join('\n'));
-await device.close();
-if (report.some((l) => l.startsWith('FAIL'))) process.exitCode = 1;
+await within(20, 'closing', device.close()).catch(() => {});
+process.exit(report.some((l) => l.startsWith('FAIL')) ? 1 : 0);

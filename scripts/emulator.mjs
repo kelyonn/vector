@@ -11,7 +11,7 @@ const log = (line) => {
   console.log(`::notice title=progress::${line.replaceAll('\n', ' ')}`);
   report.push(line);
 };
-const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6, timeout: 120_000 });
+const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6, timeout: 240_000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Nothing may hang: every wait on the device has a limit. */
@@ -47,7 +47,10 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
   });
 }
 log('     installing');
-adb('install', '-r', 'android/app/build/outputs/apk/debug/app-debug.apk');
+// Push then install: a streamed `adb install` can hang for good on a freshly booted emulator.
+adb('push', 'android/app/build/outputs/apk/debug/app-debug.apk', '/data/local/tmp/vector.apk');
+log('     pushed');
+log(`     ${adb('shell', 'pm', 'install', '-r', '/data/local/tmp/vector.apk').trim()}`);
 adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS');
 adb('logcat', '-c');
 const launch = () => adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);

@@ -14,20 +14,5 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-  },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          recharts: ['recharts'],
-          motion: ['framer-motion'],
-          capacitor: [
-            '@capacitor/core',
-            '@capacitor/haptics',
-            '@capacitor/local-notifications',
-          ],
-        },
-      },
-    },
-  },
+  }
 })

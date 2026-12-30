@@ -1,7 +1,11 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">vector</string>
-    <string name="title_activity_main">vector</string>
+    <string name="app_name">Vector</string>
+    <string name="title_activity_main">Vector</string>
     <string name="package_name">com.vector.app</string>
     <string name="custom_url_scheme">com.vector.app</string>
+    <string name="widget_list_label">Vector list</string>
+    <string name="widget_count_label">Vector</string>
+    <string name="widget_list_description">Today\'s list. Tap to log.</string>
+    <string name="widget_count_description">What is left today.</string>
 </resources>

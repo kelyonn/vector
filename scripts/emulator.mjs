@@ -175,6 +175,12 @@ await step('tap a widget row', async () => {
   const { x, y, width, height } = water.bounds;
   adb('shell', 'input', 'tap', String(Math.round(x + width / 2)), String(Math.round(y + height / 2)));
   await shot('home-after-tap');
+  log(`     tapped the Water row at ${JSON.stringify(water.bounds)}`);
+  const front = adb('shell', 'dumpsys', 'activity', 'activities').split('\n').find((l) => l.includes('ResumedActivity'));
+  log(`     in front after the tap: ${front?.trim()}`);
+  const saved = adb('shell', 'run-as', PKG, 'cat', 'shared_prefs/vector-widgets.xml');
+  const waiting = saved.match(/<string name="taps">(.*?)<\/string>/)?.[1];
+  log(`     taps the widget saved for the app: ${waiting?.replaceAll('&quot;', '"') ?? 'none'}`);
   launch();
   await sleep(3000);
   await nav('Today');

@@ -232,24 +232,41 @@ export function fit(c: HTMLCanvasElement, w = c.clientWidth, h = c.clientHeight)
   return { g, w, h };
 }
 
-/** Draw every frame until stopped, dropping resolution if the phone cannot keep up. */
+/** A frame this far behind (ms) means the GPU is drowning, not just busy. */
+const STRUGGLING = 100;
+
+/**
+ * Draw every frame until stopped, dropping resolution if the phone cannot keep up. If it is far
+ * behind, also rest between frames so taps and the rest of the phone still get a turn.
+ */
 export function animate(draw: (t: number, dt: number) => void): () => void {
   let frame = 0;
+  let rest: ReturnType<typeof setTimeout> | undefined;
   let last = performance.now();
   let t = 0;
+  let rested = 0;
   const speed = calm() ? 0.12 : 1;
   const tick = (at: number) => {
+    const gap = at - last - rested;
     const dt = Math.min(0.033, Math.max(0.001, (at - last) / 1000));
     last = at;
     t += dt * speed;
     slow = slow * 0.95 + (dt > 0.026 ? 0.05 : 0);
-    if (slow > 0.6 && quality > 0.75) {
+    if (gap > STRUGGLING) {
+      quality = Math.max(0.3, quality * 0.6);
+      slow = 0;
+    } else if (slow > 0.6 && quality > 0.75) {
       quality *= 0.82;
       slow = 0;
     }
     draw(t, dt);
-    frame = requestAnimationFrame(tick);
+    rested = gap > STRUGGLING ? Math.min(1000, gap) : 0;
+    if (rested) rest = setTimeout(() => (frame = requestAnimationFrame(tick)), rested);
+    else frame = requestAnimationFrame(tick);
   };
   frame = requestAnimationFrame(tick);
-  return () => cancelAnimationFrame(frame);
+  return () => {
+    clearTimeout(rest);
+    cancelAnimationFrame(frame);
+  };
 }

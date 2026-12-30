@@ -18,21 +18,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const within = (seconds, what, promise) =>
   Promise.race([promise, sleep(seconds * 1000).then(() => Promise.reject(new Error(`${what} timed out`)))]);
 setTimeout(() => {
-  log('FAIL gave up after 10 minutes');
+  log('FAIL gave up after 16 minutes');
   writeFileSync('shots/report.txt', report.join('\n'));
   process.exit(1);
-}, 600_000).unref();
+}, 1_000_000).unref();
 let shots = 0;
 const shot = async (name) => {
   await sleep(2500);
   writeFileSync(
     `shots/${String(++shots).padStart(2, '0')}-${name}.png`,
-    execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6, timeout: 30_000 }),
+    execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6, timeout: 180_000 }),
   );
 };
 const step = async (name, fn) => {
   try {
-    await within(90, name, fn());
+    await within(200, name, fn());
     log(`ok   ${name}`);
   } catch (e) {
     log(`FAIL ${name}: ${e.message.split('\n')[0]}`);

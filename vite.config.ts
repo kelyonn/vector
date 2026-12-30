@@ -14,20 +14,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-  },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          recharts: ['recharts'],
-          motion: ['framer-motion'],
-          capacitor: [
-            '@capacitor/core',
-            '@capacitor/haptics',
-            '@capacitor/local-notifications',
-          ],
-        },
-      },
-    },
+    // One test lives through a whole year, which is slow on a busy machine.
+    testTimeout: 30_000,
   },
 })

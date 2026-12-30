@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTodo, changeTerms, pauseRule, resumeRule, retireRule, setAmount, tap, toggleOff } from './actions';
+import { addRule, addTodo, changeTerms, offDaysUsed, pauseRule, resumeRule, retireRule, setAmount, tap, toggleOff } from './actions';
 import { addDays, at, dayOf, dayRange, daysBetween, monthEnd, weekday, weekStart } from './dates';
 import type { Day } from './dates';
 import { fromV2, readState } from './load';
@@ -31,6 +31,14 @@ describe('dates', () => {
     expect(addDays('2027-03-13', 1)).toBe('2027-03-14');
     expect(addDays('2027-03-14', 1)).toBe('2027-03-15');
     expect(daysBetween('2027-03-01', '2027-04-01')).toBe(31);
+  });
+  it('closes yesterday at noon on the days the clocks change', () => {
+    for (const day of ['2027-03-14', '2027-11-07']) {
+      const s = { ...emptyState('2027-01-01'), rules: [rule('a')] };
+      expect(canLog(s, addDays(day, -1), at(day, '11:59'))).toBe(true);
+      expect(canLog(s, addDays(day, -1), at(day, '12:00'))).toBe(false);
+      expect(dayOf(at(day, '02:30'))).toBe(day);
+    }
   });
   it('uses the local day either side of midnight', () => {
     expect(dayOf(new Date(2027, 0, 4, 0, 5))).toBe(MON);
@@ -82,6 +90,26 @@ describe('weekly rules', () => {
   it('ask for less when days are taken off', () => {
     const s = { ...make([gym]), offDays: [d(0), d(1)] };
     expect(itemsOn(s, d(2))[0].quota?.of).toBe(3);
+  });
+});
+
+describe('changes partway through', () => {
+  it('asks for less in the week the app was started, whenever the rule says it began', () => {
+    const gym = rule('gym', { per: 'week', times: 4 });
+    const s = { ...make([gym]), startedOn: d(4) };
+    expect(itemsOn(s, d(4))[0].quota).toEqual({ done: 0, of: 2 });
+  });
+  it('judges a week by the terms it ends on, counting what was done before the change', () => {
+    let s = make([rule('gym', { per: 'week', times: 5 })], doneOn('gym', [d(0), d(1)]));
+    s = changeTerms(s, 'gym', { cadence: { per: 'week', times: 2 } }, evening(d(3)));
+    expect(itemsOn(s, d(3))[0].owed).toBe('met');
+    expect(standing(s, evening(d(7))).integrity).toBe(100);
+  });
+  it('asks nothing of a rule that starts later', () => {
+    const s = make([{ ...rule('a'), terms: [{ ...rule('a').terms[0], from: d(3) }] }]);
+    expect(itemsOn(s, d(2))).toHaveLength(0);
+    expect(standing(s, evening(d(3))).integrity).toBe(100);
+    expect(setAmount(s, 'a', MON, 1, evening(MON))).toBe(s);
   });
 });
 
@@ -158,6 +186,24 @@ describe('pausing and retiring', () => {
   });
 });
 
+describe('retiring twice and starting again', () => {
+  const old = retireRule(make([rule('a')], doneOn('a', [MON])), 'a', evening(d(1)));
+  it('does not stretch a retired rule over the days since', () => {
+    expect(retireRule(old, 'a', evening(d(9)))).toBe(old);
+  });
+  it('takes a retired rule up again without charging for the gap', () => {
+    const fresh = { ...rule('a'), terms: [{ ...rule('a').terms[0], from: d(5) }] };
+    const s = addRule(old, fresh);
+    expect(s.rules.map((r) => r.id)).toEqual(['a', 'a-2']);
+    expect(standing(s, evening(d(5))).integrity).toBe(100);
+    expect(scoreOn(s, MON).score).toBe(1);
+  });
+  it('does not add a running rule twice', () => {
+    const s = make([rule('a')]);
+    expect(addRule(s, rule('a'))).toBe(s);
+  });
+});
+
 describe('levels, year and aims', () => {
   it('levels up exactly on the threshold', () => {
     for (const l of [1, 2, 9, 40]) expect(levelOf(xpForLevel(l)).level).toBe(l);
@@ -223,6 +269,14 @@ describe('notifications', () => {
     const s = addTodo(make([]), { id: 't', text: 'Pay rent', day: d(1), remindAt: '10:00' });
     expect(planNotices(s, early).map((n) => n.title)).toEqual(['Pay rent', 'Your week']);
   });
+  it('keeps the id of a reminder when others are done or ticked off', () => {
+    const rules = ['a', 'b', 'c'].map((id, i) => rule(id, { per: 'day' }, { remindAt: `1${i}:00` }));
+    let s = make(rules);
+    for (const id of ['t', 'u']) s = addTodo(s, { id, text: id, day: MON, remindAt: '15:00' });
+    const idOf = (state: State, title: string) => todays(state, early).find((n) => n.title === title)?.id;
+    const later = { ...tap(s, 'a', MON, early), todos: s.todos.map((t) => (t.id === 't' ? { ...t, doneOn: MON } : t)) };
+    for (const title of ['b', 'c', 'u']) expect(idOf(later, title)).toBe(idOf(s, title));
+  });
   it('covers a week ahead with unique ids, in order, under the iOS limit', () => {
     const many = Array.from({ length: 15 }, (_, i) => rule(`r${i}`, { per: 'day' }, { remindAt: `1${i % 10}:${i < 10 ? '00' : '30'}` }));
     const plan = planNotices(make(many), early);
@@ -238,6 +292,21 @@ describe('loading', () => {
     const s = make(PRESETS.map((p) => fromPreset(p, MON)), { [MON]: { gym: 1 } });
     expect(readState(JSON.parse(JSON.stringify(s)), MON)).toEqual(s);
     expect(readState({ schema: 3, rules: s.rules }, MON).startedOn).toBe(MON);
+  });
+  it('drops what it cannot use, and never starts in the future', () => {
+    const s = readState(
+      {
+        schema: 3, startedOn: d(9), rules: [rule('a')], offDays: [MON, MON, 'soon'], todos: [null, { id: 1 }],
+        log: { [MON]: { a: 1, gone: 1 }, '2027-02-30': { a: 1 }, [d(1)]: { a: 'x' }, [d(2)]: null },
+        settings: { morning: '25:00', closesAt: '10:00', offDaysPerMonth: -1 }, legacy: { xp: { mind: -5, work: 9, other: 1 } },
+      },
+      MON,
+    );
+    expect(s).toMatchObject({ startedOn: MON, log: { [MON]: { a: 1 } }, todos: [] });
+    expect(Object.keys(s.log)).toEqual([MON]);
+    expect(offDaysUsed(s, MON)).toBe(1);
+    expect(s.settings).toMatchObject({ morning: '08:00', closesAt: '10:00', offDaysPerMonth: 2 });
+    expect(s.legacy?.xp).toEqual({ work: 9 });
   });
   it('names what is wrong with a bad file', () => {
     expect(() => readState({}, MON)).toThrow('not a Vector 3 file');

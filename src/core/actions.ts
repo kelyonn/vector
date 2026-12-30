@@ -42,8 +42,14 @@ export function toggleOff(state: State, day: Day, now: Date): State {
   return { ...state, offDays: [...state.offDays, day].sort() };
 }
 
-export const addRule = (state: State, rule: Rule): State =>
-  state.rules.some((r) => r.id === rule.id) ? state : { ...state, rules: [...state.rules, rule] };
+/** Add a rule. One that was retired can be taken up again, under a new id so its old history stays apart. */
+export function addRule(state: State, rule: Rule): State {
+  const taken = new Map(state.rules.map((r) => [r.id, r]));
+  if (taken.has(rule.id) && !taken.get(rule.id)?.until) return state;
+  let { id } = rule;
+  for (let n = 2; taken.has(id); n++) id = `${rule.id}-${n}`;
+  return { ...state, rules: [...state.rules, { ...rule, id }] };
+}
 
 const editRule = (state: State, id: string, edit: (r: Rule) => Rule): State => ({
   ...state,
@@ -84,11 +90,13 @@ export function resumeRule(state: State, id: string, now: Date): State {
 /** Stop a rule after yesterday and keep its history. One that never ran is removed. */
 export function retireRule(state: State, id: string, now: Date): State {
   const rule = state.rules.find((r) => r.id === id);
-  if (!rule) return state;
+  if (!rule || rule.until) return state;
   const today = dayOf(now);
   if (rule.terms[0].from >= today) {
     const log = Object.fromEntries(
-      Object.entries(state.log).map(([d, e]) => [d, Object.fromEntries(Object.entries(e).filter(([k]) => k !== id))]),
+      Object.entries(state.log)
+        .map(([d, e]) => [d, Object.fromEntries(Object.entries(e).filter(([k]) => k !== id))] as const)
+        .filter(([, e]) => Object.keys(e).length),
     );
     return { ...state, log, rules: state.rules.filter((r) => r.id !== id) };
   }

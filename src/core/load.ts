@@ -58,7 +58,7 @@ function readRule(v: unknown): Rule {
     ...(typeof v.unit === 'string' && { unit: v.unit }),
     ...(v.quick !== undefined && { quick: arr(v.quick).filter((q): q is number => num(q) && q > 0) }),
     ...(isDay(v.until) && { until: v.until }),
-    ...(pauses.length && { pauses }),
+    ...(v.pauses !== undefined && { pauses }),
     ...(isTime(v.remindAt) && { remindAt: v.remindAt }),
     ...(aim && { aim }),
   };
@@ -104,10 +104,11 @@ export function readState(raw: unknown, today: Day): State {
   }
   const state: State = {
     schema: 3,
-    startedOn: isDay(raw.startedOn) ? raw.startedOn : today,
+    // A start date still to come would refuse every tap until then.
+    startedOn: isDay(raw.startedOn) && raw.startedOn < today ? raw.startedOn : today,
     rules,
     log,
-    offDays: arr(raw.offDays).filter(isDay),
+    offDays: [...new Set(arr(raw.offDays).filter(isDay))],
     todos: arr(raw.todos).flatMap(readTodo),
     settings: readSettings(raw.settings),
   };
@@ -117,7 +118,7 @@ export function readState(raw: unknown, today: Day): State {
       if (isDay(day) && isObj(d) && num(d.done) && num(d.total)) days[day] = { done: d.done, total: d.total };
     }
     const xp = isObj(raw.legacy.xp) ? raw.legacy.xp : {};
-    state.legacy = { days, xp: Object.fromEntries(Object.entries(xp).filter(([a, n]) => isArea(a) && num(n))) };
+    state.legacy = { days, xp: Object.fromEntries(Object.entries(xp).filter(([a, n]) => isArea(a) && num(n) && n >= 0)) };
   }
   return state;
 }
@@ -142,7 +143,15 @@ export function fromV2(raw: unknown, now: Date): State {
   const old = isObj(raw) && isObj(raw.data) ? raw.data : raw;
   need(isObj(old), 'This is not a Vector backup');
 
-  const protocols = arr(old.protocols).filter(isObj);
+  // Anything without a name, or listed twice, would make the saved result unreadable next time.
+  const seen = new Set<string>();
+  const usable = (o: Obj) => {
+    const id = String(o.id);
+    if (!o.id || !o.text || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  };
+  const protocols = arr(old.protocols).filter(isObj).filter(usable);
   const tasks = arr(old.tasks).filter(isObj);
   const rule = (o: Obj, cadence: Cadence, iron: boolean, remindAt?: string): Rule => ({
     id: String(o.id),
@@ -159,10 +168,10 @@ export function fromV2(raw: unknown, now: Date): State {
     const planned = when && !Number.isNaN(when.getTime()) ? when : null;
     const doneToday = t.completed === true && typeof t.completedAt === 'string' && dayOf(new Date(t.completedAt)) === today;
     if (t.isSystem === true) {
-      if (doneToday && state.rules.some((r) => r.id === t.id)) state.log[today] = { ...state.log[today], [String(t.id)]: 1 };
+      if (doneToday && state.rules.some((r) => r.id === String(t.id))) state.log[today] = { ...state.log[today], [String(t.id)]: 1 };
       continue;
     }
-    if (t.completed === true) continue;
+    if (t.completed === true || !usable(t)) continue;
     const cadence = OLD_CADENCE[String(t.recurrence)];
     if (cadence) {
       state.rules.push(rule(t, cadence(planned ? dayOf(planned) : today), false, planned ? clock(planned) : undefined));

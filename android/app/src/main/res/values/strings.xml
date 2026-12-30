@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">vector</string>
-    <string name="title_activity_main">vector</string>
+    <string name="app_name">Vector</string>
+    <string name="title_activity_main">Vector</string>
     <string name="package_name">com.vector.app</string>
     <string name="custom_url_scheme">com.vector.app</string>
 </resources>

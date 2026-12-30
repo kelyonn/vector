@@ -1,0 +1,54 @@
+name: android
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      # Signed when the repository has a keystore, so a new build installs over the last one.
+      # Otherwise a debug build, whose key is new every run: uninstall the old one first.
+      - name: Build the APK
+        env:
+          VECTOR_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          kind=debug
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            kind=release
+            export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/vector.keystore"
+            trap 'rm -f "$ANDROID_KEYSTORE_FILE"' EXIT
+            (umask 077 && printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_FILE")
+          fi
+          unset ANDROID_KEYSTORE_BASE64
+          (cd android && ./gradlew --no-daemon "assemble${kind^}")
+          cp "android/app/build/outputs/apk/$kind/app-$kind.apk" vector.apk
+          echo "Built a $kind APK, version code $VECTOR_VERSION_CODE." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: vector
+          path: vector.apk
+          if-no-files-found: error

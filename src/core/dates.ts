@@ -25,10 +25,20 @@ export const addDays = (day: Day, n: number): Day => fromUtc(toUtc(day) + n * DA
 /** Whole days from a to b. Negative when b is earlier. */
 export const daysBetween = (a: Day, b: Day): number => Math.round((toUtc(b) - toUtc(a)) / DAY_MS);
 
-/** 0 = Monday … 6 = Sunday. */
-export const weekday = (day: Day): number => (new Date(toUtc(day)).getUTCDay() + 6) % 7;
+/** Drawing a year asks for the same few hundred days thousands of times. */
+function remember<T>(work: (day: Day) => T): (day: Day) => T {
+  const known = new Map<Day, T>();
+  return (day) => {
+    let value = known.get(day);
+    if (value === undefined) known.set(day, (value = work(day)));
+    return value;
+  };
+}
 
-export const weekStart = (day: Day): Day => addDays(day, -weekday(day));
+/** 0 = Monday … 6 = Sunday. */
+export const weekday = remember((day) => (new Date(toUtc(day)).getUTCDay() + 6) % 7);
+
+export const weekStart = remember((day) => addDays(day, -weekday(day)));
 export const weekEnd = (day: Day): Day => addDays(weekStart(day), 6);
 export const monthStart = (day: Day): Day => `${day.slice(0, 7)}-01`;
 

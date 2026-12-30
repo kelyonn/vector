@@ -52,7 +52,7 @@ function periodOf(state: State, rule: Rule, terms: Terms, day: Day): Period {
 
   const end = week ? weekEnd(day) : monthEnd(day);
   const days = dayRange(start, end);
-  const open = new Set(days.filter((d) => !isOff(state, d) && termsOn(rule, d)));
+  const open = new Set(days.filter((d) => d >= state.startedOn && !isOff(state, d) && termsOn(rule, d)));
   const done = new Set(
     days.filter((d) => {
       const t = termsOn(rule, d);

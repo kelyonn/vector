@@ -141,3 +141,16 @@ export function yearOf(days: Days, year: number, today = dateKey()): { months: (
     average: total ? sums.reduce((a, b) => a + b, 0) / total : null,
   };
 }
+
+/**
+ * Count the widget taps numbered after lastTap. lastTap is saved along with the days, so a tap that
+ * is handed over twice (the app died before clearing it) is still only counted once.
+ */
+export function applyTaps(habits: Habit[], days: Days, lastTap: number, taps: { n: number; date: string; id: string }[]) {
+  for (const tap of taps) {
+    if (tap.n <= lastTap) continue;
+    days = tapped(habits, days, tap.date, tap.id);
+    lastTap = tap.n;
+  }
+  return { days, lastTap };
+}

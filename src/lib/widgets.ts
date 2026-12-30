@@ -1,4 +1,11 @@
-import { registerPlugin, Capacitor } from '@capacitor/core';
+import { registerPlugin, Capacitor, type PluginListenerHandle } from '@capacitor/core';
+
+export interface Tap {
+  /** Rises with every tap. */
+  n: number;
+  date: string;
+  id: string;
+}
 
 export interface WidgetState {
   date: string;
@@ -11,9 +18,12 @@ export interface WidgetState {
 
 interface WidgetsPlugin {
   update(options: { state: string }): Promise<void>;
-  /** Taps made on a widget since last asked, oldest first. */
-  takeTaps(): Promise<{ taps: { date: string; id: string }[] }>;
+  /** Taps made on a widget and not yet cleared, oldest first. */
+  pendingTaps(): Promise<{ taps: Tap[] }>;
+  /** Forget taps numbered upTo and earlier, once they are safely saved. */
+  clearTaps(options: { upTo: number }): Promise<void>;
   /** Ask the launcher to add a widget to the home screen. */
+  addListener(event: 'resume', listener: () => void): Promise<PluginListenerHandle>;
   pin(options: { kind: 'list' | 'count' }): Promise<{ asked: boolean }>;
 }
 

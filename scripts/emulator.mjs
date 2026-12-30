@@ -64,15 +64,23 @@ const locate = (text) =>
     (node) => node,
     () => null,
   );
-const find = async (text) => (await locate(text))?.text ?? null;
+/** Look for something on each home screen page in turn, and stay on the page that has it. */
+const onHome = async (text) => {
+  home();
+  await sleep(1500);
+  for (let page = 1; page <= 3; page++) {
+    const node = await locate(text);
+    if (node) return { ...node, page };
+    adb('shell', 'input', 'swipe', '460', '600', '80', '600', '250');
+    await sleep(1500);
+  }
+  return null;
+};
+const find = async (text) => (await onHome(text))?.text ?? null;
 /** What the system and the launcher say about our widgets, for when one is missing. */
 const describeWidgets = async () => {
   const bound = adb('shell', 'dumpsys', 'appwidget').split('\n').filter((l) => /provider=.*com\.vector\.app/.test(l));
   log(`     widgets the system holds: ${bound.length} ${bound.map((l) => l.match(/\.(\w+Widget)/)?.[1]).join(', ')}`);
-  for (const name of ['Sleep', 'Water', 'Move', 'Read', 'Tidy up', /left$|^All done$/, 'Vector']) {
-    const node = await locate(typeof name === 'string' ? name : name);
-    if (node) log(`     on screen: "${node.text}" at ${JSON.stringify(node.bounds)}`);
-  }
 };
 const launch = () => adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
 const home = () => adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
@@ -154,15 +162,15 @@ await step('widgets on the home screen', async () => {
   home();
   await shot('home-widgets');
   await describeWidgets();
-  const row = await find(/^(Sleep|Water|Move|Read|Tidy up)$/);
-  const count = await find(/^(\d+ left|All done)$/);
-  log(`     home screen shows a row "${row}" and a count "${count}"`);
-  if (!row || !count) throw new Error('a widget is missing from the home screen');
+  for (const [widget, text] of [['list', /^Water$/], ['count', /^(\d+ left|All done)$/]]) {
+    const node = await onHome(text);
+    if (!node) throw new Error(`the ${widget} widget is not on any page`);
+    log(`     ${widget} widget: "${node.text}" on page ${node.page}`);
+    await shot(`home-${widget}-widget`);
+  }
 });
 await step('tap a widget row', async () => {
-  home();
-  await sleep(1500);
-  const water = await locate('Water');
+  const water = await onHome(/^Water$/);
   if (!water) throw new Error('no Water row on the widget');
   const { x, y, width, height } = water.bounds;
   adb('shell', 'input', 'tap', String(Math.round(x + width / 2)), String(Math.round(y + height / 2)));

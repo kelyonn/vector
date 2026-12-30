@@ -42,7 +42,8 @@ const step = async (name, fn) => {
 
 for (const event of ['uncaughtException', 'unhandledRejection']) {
   process.on(event, (e) => {
-    log(`FAIL ${String(e.stderr || '')} ${e.message}`.slice(0, 900));
+    log(`FAIL ${(e.spawnargs || []).join(' ')} ${String(e.stderr || '')} ${e.message}`.slice(0, 900));
+    writeFileSync('shots/report.txt', report.join('\n'));
     process.exit(1);
   });
 }
@@ -51,12 +52,18 @@ log('     installing');
 adb('push', 'android/app/build/outputs/apk/debug/app-debug.apk', '/data/local/tmp/vector.apk');
 log('     pushed');
 log(`     ${adb('shell', 'pm', 'install', '-r', '/data/local/tmp/vector.apk').trim()}`);
+// The metal is drawn by a software GPU here, so keep the screen small enough for it to keep up.
+adb('shell', 'wm', 'size', '540x1200');
+adb('shell', 'wm', 'density', '210');
+log('     granting');
 adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS');
 adb('logcat', '-c');
 const launch = () => adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
 const home = () => adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+log('     launching');
 launch();
-await sleep(8000);
+await sleep(20000);
+log('     taking the first screenshot');
 await shot('launch');
 log('     connecting to the app');
 const [device] = await within(60, 'finding the device', _android.devices());
